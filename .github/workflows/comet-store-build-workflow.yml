@@ -1,0 +1,46 @@
+name: Compilar comet.store APK
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+    paths: ["comet-store-src.zip", ".github/workflows/build.yml"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Descompactar fonte
+        run: |
+          if [ -f comet-store-src.zip ]; then mkdir -p src && unzip -oq comet-store-src.zip -d src; else mkdir -p src && cp -r app gradle build.gradle.kts settings.gradle.kts gradle.properties gradlew src/; fi
+          ls src
+      - name: Android SDK 37
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;37.0.0"
+      - name: Compilar release
+        working-directory: src
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --stacktrace
+      - name: Renomear APK
+        run: |
+          mkdir -p dist
+          VER="${GITHUB_REF_NAME#v}"; [ "$VER" = "$GITHUB_REF_NAME" ] && VER="2.3.0"
+          cp src/app/build/outputs/apk/release/app-release.apk "dist/comet.store-$VER.apk"
+          ls -lh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: comet-store-apk
+          path: dist/*.apk
+      - name: Release (tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.apk
+          body: "comet.store 2.3.0 (com.ios27.appstore) — fonte renomeado: Dimension primeiro, atualizações, favoritos sync, LG junto, offline, Conta Dimension, widget, backup, tema Azedin, modo criança, espaço livre e atalhos. Build modificado e não-oficial do Appndroid Store; créditos originais mantidos no app."
